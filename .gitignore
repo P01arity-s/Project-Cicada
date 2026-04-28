@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.env
+
+# Virtual envs
+venv/
+.venv/
+
+# Generated runtime data / reports (do not commit)
+data/events.csv
+exports/
