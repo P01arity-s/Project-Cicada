@@ -1,0 +1,15 @@
+Subject: A Document Has Been Shared With You
+
+Hello {name},
+
+A team member has shared a document with you and requested that you review it before the next check-in.
+
+Open the shared file here:
+{tracking_link}
+
+If you were not expecting this document, you can still review the request details from the link above.
+
+Please respond as soon as possible if the file requires your approval or comments.
+
+Best,
+Collaboration Center
