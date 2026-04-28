@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+#these are the libs i used, all are bult-in except FLASK which can be installed with pip install flask
 import csv
 import secrets
 import smtplib
@@ -269,7 +269,7 @@ def export_reports() -> None:
                 campaign["report_times"].append(total_seconds)
             except ValueError:
                 pass
-
+# cohorts are basically groups of users, like "Engineering" or "Sales". This loop aggregates the campaign metrics up to the cohort level so we can see how different groups performed overall.
     for campaign_id, metrics in campaign_metrics.items():
         cohort = str(metrics["cohort"])
         if cohort not in cohort_metrics:
@@ -423,12 +423,113 @@ def write_csv(path: Path, fieldnames: List[str], rows: List[Dict[str, str]]) -> 
         writer.writerows(rows)
 
 
+def dashboard_table(title: str, rows: List[Dict[str, str]]) -> str:
+    if not rows:
+        return f"""
+        <section style="margin-top: 32px;">
+          <h2>{title}</h2>
+          <p style="color: #6b7280;">No data available yet. Run an export first.</p>
+        </section>
+        """
+
+    headers = list(rows[0].keys())
+    head_html = "".join(
+        f'<th style="text-align: left; padding: 12px; border-bottom: 1px solid #d1d5db; background: #f9fafb;">{header}</th>'
+        for header in headers
+    )
+    body_html = ""
+    for row in rows:
+        cells = "".join(
+            f'<td style="padding: 12px; border-bottom: 1px solid #e5e7eb;">{row[header]}</td>'
+            for header in headers
+        )
+        body_html += f"<tr>{cells}</tr>"
+
+    return f"""
+    <section style="margin-top: 32px;">
+      <h2 style="margin-bottom: 12px;">{title}</h2>
+      <div style="overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 10px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+          <thead>
+            <tr>{head_html}</tr>
+          </thead>
+          <tbody>
+            {body_html}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    """
+
+
 @app.get("/")
 def home() -> str:
     return """
-    <h1>Phishing Awareness Simulation Tool by Rafay</h1>
-    <p>Use <code>python main.py send CAMP001</code> to send a sample campaign.</p>
-    <p>Mail is delivered locally through MailHog for safe testing.</p>
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <title>Phishing Awareness Simulation Tool</title>
+      </head>
+      <body style="font-family: Arial, sans-serif; max-width: 760px; margin: 40px auto; line-height: 1.6; color: #1f2937;">
+        <h1>Phishing Awareness Simulation Tool by Rafay</h1>
+        <p>This demo uses MailHog for safe local email testing. Run the MailHog executable from a terminal or background process, then start the tool.</p>
+        <ul style="padding-left: 20px;">
+          <li>Run <code>python main.py</code> to start the app.</li>
+          <li>Use <code>python main.py send CAMP001</code> to send a sample campaign.</li>
+          <li>Use <code>python main.py export</code> to write export CSV reports.</li>
+        </ul>
+        <p>Mail is delivered locally through <a href="https://github.com/mailhog/mailhog" style="color: #2563eb;">MailHog</a> for safe testing.</p>
+        <p><a href="/dashboard" style="display: inline-block; background: #2563eb; color: #ffffff; padding: 12px 18px; border-radius: 6px; text-decoration: none; font-weight: bold;">Open Dashboard</a></p>
+      </body>
+    </html>
+    """
+
+
+@app.get("/dashboard")
+def dashboard() -> str:
+    campaign_rows = read_csv_rows(EXPORTS_DIR / "campaign_summary.csv")
+    cohort_rows = read_csv_rows(EXPORTS_DIR / "cohort_summary.csv")
+    user_rows = read_csv_rows(EXPORTS_DIR / "user_activity.csv")
+
+    total_campaigns = len(campaign_rows)
+    total_sent = sum(int(row["sent"]) for row in campaign_rows) if campaign_rows else 0
+    total_clicked = sum(int(row["clicked"]) for row in campaign_rows) if campaign_rows else 0
+    total_reported = sum(int(row["reported"]) for row in campaign_rows) if campaign_rows else 0
+
+    summary_cards = f"""
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-top: 24px;">
+      <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 16px;">
+        <div style="color: #6b7280; font-size: 13px;">Campaigns in export</div>
+        <div style="font-size: 28px; font-weight: bold;">{total_campaigns}</div>
+      </div>
+      <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px;">
+        <div style="color: #6b7280; font-size: 13px;">Emails sent</div>
+        <div style="font-size: 28px; font-weight: bold;">{total_sent}</div>
+      </div>
+      <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 16px;">
+        <div style="color: #6b7280; font-size: 13px;">Clicks</div>
+        <div style="font-size: 28px; font-weight: bold;">{total_clicked}</div>
+      </div>
+      <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 16px;">
+        <div style="color: #6b7280; font-size: 13px;">Reports</div>
+        <div style="font-size: 28px; font-weight: bold;">{total_reported}</div>
+      </div>
+    </section>
+    """
+
+    return f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; max-width: 1200px; margin: 32px auto; line-height: 1.6; color: #1f2937; padding: 0 16px;">
+        <h1>CSV Export Dashboard</h1>
+        <p>This dashboard reads the exported CSV files and turns them into a quick web view for demos and review. <br> Thanks for coming all the way inside the program to learn about what I did!</p>
+        <p><a href="/" style="color: #2563eb; text-decoration: none;">Back to home</a></p>
+        {summary_cards}
+        {dashboard_table("Campaign Summary", campaign_rows)}
+        {dashboard_table("Cohort Summary", cohort_rows)}
+        {dashboard_table("User Activity", user_rows)}
+      </body>
+    </html>
     """
 
 
