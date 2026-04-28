@@ -1,0 +1,23 @@
+Phishing Awareness Simulation Tool
+What you’ll build: Send simulated phishing → track clicks/reporting.
+
+Tools: Python, Mailhog (local), and CSV dashboard.
+
+Steps to Build:
+
+Create 5 email templates (safe, no real brands)
+
+Generate unique tracking links per user
+
+Track: opened/clicked/reported/time-to-report
+
+Add a training page after click (micro-lesson & quiz)
+
+Export weekly metrics
+
+Success criteria:
+
+Metrics report per campaign and per user cohort
+
+Clickers get an educational landing page
+
