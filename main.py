@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+import csv
+import secrets
+import smtplib
+from datetime import datetime
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Dict, List
+from urllib.parse import urlencode
+
+from flask import Flask, Response, request
+
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+TEMPLATES_DIR = BASE_DIR / "templates"
+
+USERS_FILE = DATA_DIR / "users.csv"
+CAMPAIGNS_FILE = DATA_DIR / "campaigns.csv"
+EVENTS_FILE = DATA_DIR / "events.csv"
+
+MAILHOG_HOST = "localhost"
+MAILHOG_PORT = 1025
+APP_HOST = "127.0.0.1"
+APP_PORT = 5000
+SENDER_EMAIL = "awareness@safe-sim.local"
+
+TEMPLATE_MAP = {
+    "password_reset_alert": "password_reset_alert",
+    "shared_document": "shared_document.txt",
+    "account_verification": "account_verification.txt",
+    "delivery_failed": "delivery_failed.txt",
+    "internal_policy": "internal_polcity.txt",
+}
+
+app = Flask(__name__)
+
+
+def read_csv_rows(path: Path) -> List[Dict[str, str]]:
+    if not path.exists() or path.stat().st_size == 0:
+        return []
+
+    with path.open("r", newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def append_csv_row(path: Path, fieldnames: List[str], row: Dict[str, str]) -> None:
+    file_exists = path.exists() and path.stat().st_size > 0
+
+    with path.open("a", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def get_user(user_id: str) -> Dict[str, str] | None:
+    for user in read_csv_rows(USERS_FILE):
+        if user["user_id"] == user_id:
+            return user
+    return None
+
+
+def get_campaign(campaign_id: str) -> Dict[str, str] | None:
+    for campaign in read_csv_rows(CAMPAIGNS_FILE):
+        if campaign["campaign_id"] == campaign_id:
+            return campaign
+    return None
+
+
+def log_event(user_id: str, campaign_id: str, event_type: str, details: str = "") -> None:
+    append_csv_row(
+        EVENTS_FILE,
+        ["event_id", "user_id", "campaign_id", "event_type", "timestamp", "details"],
+        {
+            "event_id": secrets.token_hex(8),
+            "user_id": user_id,
+            "campaign_id": campaign_id,
+            "event_type": event_type,
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "details": details,
+        },
+    )
+
+
+def tracking_link(user_id: str, campaign_id: str, action: str = "click") -> str:
+    params = urlencode(
+        {
+            "user_id": user_id,
+            "campaign_id": campaign_id,
+            "action": action,
+            "token": secrets.token_urlsafe(12),
+        }
+    )
+    return f"http://{APP_HOST}:{APP_PORT}/track?{params}"
+
+
+def report_link(user_id: str, campaign_id: str) -> str:
+    params = urlencode(
+        {
+            "user_id": user_id,
+            "campaign_id": campaign_id,
+            "token": secrets.token_urlsafe(12),
+        }
+    )
+    return f"http://{APP_HOST}:{APP_PORT}/report?{params}"
+
+
+def load_template(template_key: str) -> str:
+    filename = TEMPLATE_MAP[template_key]
+    return (TEMPLATES_DIR / filename).read_text(encoding="utf-8")
+
+
+def render_template(
+    template_text: str, user_name: str, phishing_link: str, report_url: str
+) -> tuple[str, str, str]:
+    lines = template_text.splitlines()
+    subject_line = lines[0]
+    subject = subject_line.replace("Subject:", "", 1).strip()
+    body = "\n".join(lines[1:]).strip()
+
+    body = body.replace("{name}", user_name)
+    body = body.replace("{tracking_link}", phishing_link)
+    text_body = body + f"\n\nThink this looks suspicious? Report it here:\n{report_url}\n"
+
+    html_body = "".join(f"<p>{line}</p>" for line in body.split("\n\n"))
+    html_body += f"""
+    <div style="margin: 24px 0;">
+      <a href="{phishing_link}" style="display: inline-block; background: #2563eb; color: #ffffff; padding: 12px 18px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+        Review Message
+      </a>
+    </div>
+    <p style="margin-top: 24px;">Think this looks suspicious?</p>
+    <p>
+      <a href="{report_url}" style="display: inline-block; background: #ffffff; color: #b91c1c; padding: 10px 16px; border: 1px solid #b91c1c; border-radius: 6px; text-decoration: none; font-weight: bold;">
+        Report This Email
+      </a>
+    </p>
+    <p style="color: #6b7280; font-size: 14px;">If the buttons do not work, copy and paste the links manually.</p>
+    <p style="color: #6b7280; font-size: 13px;">Main link: {phishing_link}</p>
+    <p style="color: #6b7280; font-size: 13px;">Report link: {report_url}</p>
+    """
+    return subject, text_body, html_body
+
+
+def send_email(recipient: str, subject: str, text_body: str, html_body: str) -> None:
+    message = EmailMessage()
+    message["From"] = SENDER_EMAIL
+    message["To"] = recipient
+    message["Subject"] = subject
+    message.set_content(text_body)
+    message.add_alternative(
+        f"""
+        <html>
+          <body style="font-family: Arial, sans-serif; max-width: 640px; margin: 24px auto; line-height: 1.6; color: #1f2937;">
+            {html_body}
+          </body>
+        </html>
+        """,
+        subtype="html",
+    )
+
+    with smtplib.SMTP(MAILHOG_HOST, MAILHOG_PORT) as smtp:
+        smtp.send_message(message)
+
+
+def send_campaign(campaign_id: str) -> None:
+    campaign = get_campaign(campaign_id)
+    if not campaign:
+        raise ValueError(f"Campaign '{campaign_id}' was not found in campaigns.csv")
+
+    template_text = load_template(campaign["template_id"])
+    users = [user for user in read_csv_rows(USERS_FILE) if user["cohort"] == campaign["cohort"]]
+
+    if not users:
+        raise ValueError(f"No users found for cohort '{campaign['cohort']}'")
+
+    for user in users:
+        phishing_link = tracking_link(user["user_id"], campaign_id)
+        report_url = report_link(user["user_id"], campaign_id)
+        subject, text_body, html_body = render_template(
+            template_text, user["name"], phishing_link, report_url
+        )
+        send_email(user["email"], subject, text_body, html_body)
+        log_event(user["user_id"], campaign_id, "sent", f"Sent to {user['email']}")
+
+    print(f"Campaign {campaign_id} sent to {len(users)} users.")
+
+
+def event_time(user_id: str, campaign_id: str, event_type: str) -> datetime | None:
+    for event in read_csv_rows(EVENTS_FILE):
+        if event["user_id"] == user_id and event["campaign_id"] == campaign_id and event["event_type"] == event_type:
+            return datetime.fromisoformat(event["timestamp"])
+    return None
+
+
+@app.get("/")
+def home() -> str:
+    return """
+    <h1>Phishing Awareness Simulation Tool by Rafay</h1>
+    <p>Use <code>python main.py send CAMP001</code> to send a sample campaign.</p>
+    <p>Mail is delivered locally through MailHog for safe testing.</p>
+    """
+
+
+@app.get("/track")
+def track() -> str:
+    user_id = request.args.get("user_id", "")
+    campaign_id = request.args.get("campaign_id", "")
+    action = request.args.get("action", "click")
+
+    if not user_id or not campaign_id:
+        return "Missing tracking details.", 400
+
+    if action == "open":
+        log_event(user_id, campaign_id, "opened")
+        return Response(status=204)
+
+    log_event(user_id, campaign_id, "clicked")
+    user = get_user(user_id)
+    user_name = user["name"] if user else "Learner"
+    return f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; max-width: 760px; margin: 40px auto; line-height: 1.6; color: #1f2937;">
+        <h1 style="color: #b91c1c;">Phishing Awareness Training</h1>
+        <p>Hello {user_name}, this email was part of a safe awareness simulation.</p>
+        <p>You clicked a link that was designed to test whether the message looked suspicious. The goal is learning, not punishment.</p>
+
+        <div style="background: #fef2f2; border: 1px solid #fecaca; padding: 16px; border-radius: 8px; margin: 20px 0;">
+          <h2 style="margin-top: 0;">Why this email was suspicious</h2>
+          <ul>
+            <li>It created urgency to push a fast decision.</li>
+            <li>It asked you to trust a link before verifying it.</li>
+            <li>It looked important enough to lower your guard.</li>
+            <li>A safer action would have been to report it first.</li>
+          </ul>
+        </div>
+
+        <h2>Mini Lesson</h2>
+        <p>Phishing emails often succeed because they pressure people into acting quickly. A message can look normal on the surface while still using common social engineering tricks.</p>
+        <ul>
+          <li>Check the sender and whether the request makes sense.</li>
+          <li>Pause when a message feels urgent or unexpected.</li>
+          <li>Hover over links before clicking to inspect where they lead.</li>
+          <li>Report suspicious messages instead of interacting with them.</li>
+        </ul>
+
+        <h2>Quick Quiz</h2>
+        <ol>
+          <li><strong>What should you inspect before clicking a link?</strong><br>The sender and the destination URL.</li>
+          <li><strong>What is a common phishing trick?</strong><br>Using urgency to pressure quick action.</li>
+          <li><strong>What should you do if an email feels suspicious?</strong><br>Report it through the proper channel.</li>
+        </ol>
+
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 16px; border-radius: 8px; margin-top: 24px;">
+          <h2 style="margin-top: 0;">Good security habit</h2>
+          <p>If something feels off, slow down, verify, and report. That is the safest response.</p>
+        </div>
+      </body>
+    </html>
+    """
+
+
+@app.get("/report")
+def report() -> str:
+    user_id = request.args.get("user_id", "")
+    campaign_id = request.args.get("campaign_id", "")
+
+    if not user_id or not campaign_id:
+        return "Missing report details.", 400
+
+    sent_at = event_time(user_id, campaign_id, "sent")
+    reported_at = datetime.now()
+    time_to_report = ""
+    if sent_at:
+        time_to_report = str(reported_at - sent_at)
+
+    log_event(user_id, campaign_id, "reported", f"time_to_report={time_to_report}")
+    return """
+    <h1>Report Received</h1>
+    <p>Great job. Your suspicious email report has been logged.</p>
+    <p>You responded like a security-aware user should.</p>
+    """
+
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) >= 3 and sys.argv[1] == "send":
+        send_campaign(sys.argv[2])
+    else:
+        app.run(host=APP_HOST, port=APP_PORT, debug=True)
