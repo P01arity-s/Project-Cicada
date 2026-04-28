@@ -1,0 +1,6 @@
+user_id,name,email,cohort
+U001,Ayesha,ayesha@example.local,students
+U002,Hamza,hamza@example.local,students
+U003,Zara,zara@example.local,students
+U004,Ali,ali@example.local,new_hires
+U005,Noor,noor@example.local,new_hires

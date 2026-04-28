@@ -1,0 +1,6 @@
+user_id,name,email,cohort,campaigns_received,sent,opened,clicked,reported,clicked_any,reported_any,last_event_time
+U001,Ayesha,ayesha@example.local,students,2,2,0,0,1,no,yes,2026-04-28T13:18:39
+U002,Hamza,hamza@example.local,students,2,2,0,1,0,yes,no,2026-04-28T13:18:31
+U003,Zara,zara@example.local,students,2,2,0,1,1,yes,yes,2026-04-28T13:18:45
+U004,Ali,ali@example.local,new_hires,1,1,0,1,1,yes,yes,2026-04-28T13:07:58
+U005,Noor,noor@example.local,new_hires,1,1,0,0,0,no,no,2026-04-28T13:07:25

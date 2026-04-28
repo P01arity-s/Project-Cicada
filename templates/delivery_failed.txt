@@ -1,0 +1,13 @@
+Subject: Delivery Attempt Failed: Action Needed
+
+Hello {name},
+
+We attempted to deliver a package to your listed office location earlier today, but the delivery could not be completed because the recipient details were incomplete.
+
+To confirm your delivery information and schedule a second attempt, please use the link below:
+{tracking_link}
+
+If no action is taken, the package may be returned to the sender after the next processing cycle.
+
+Thank you,
+Dispatch Notifications Team

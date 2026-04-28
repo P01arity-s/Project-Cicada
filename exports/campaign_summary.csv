@@ -1,0 +1,6 @@
+campaign_id,template_id,cohort,emails_targeted,sent,opened,clicked,reported,open_rate,click_rate,report_rate,avg_time_to_report_seconds
+CAMP001,password_reset_alert,students,3,3,0,1,0,0.00%,33.33%,0.00%,
+CAMP002,shared_document,new_hires,2,2,0,1,1,0.00%,50.00%,50.00%,33.76
+CAMP003,account_verification,students,3,3,0,1,2,0.00%,33.33%,66.67%,19.31
+CAMP004,delivery_failed,new_hires,2,0,0,0,0,0.00%,0.00%,0.00%,
+CAMP005,internal_policy,students,3,0,0,0,0,0.00%,0.00%,0.00%,

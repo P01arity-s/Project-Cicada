@@ -1,1 +1,19 @@
 event_id,user_id,campaign_id,event_type,timestamp,details
+98a3530d4c87e9c0,U001,CAMP001,sent,2026-04-28T13:00:27,Sent to ayesha@example.local
+37f80f476f527fbc,U002,CAMP001,sent,2026-04-28T13:00:27,Sent to hamza@example.local
+ee6b5edf7507d9ee,U003,CAMP001,sent,2026-04-28T13:00:27,Sent to zara@example.local
+7d82dec678fe33ce,U003,CAMP001,clicked,2026-04-28T13:00:44,
+2642b5fa53e1fb60,U004,CAMP002,sent,2026-04-28T13:07:25,Sent to ali@example.local
+d04a0d0fd1d1ec1f,U005,CAMP002,sent,2026-04-28T13:07:25,Sent to noor@example.local
+3656ee0275bf0a7b,U004,CAMP002,clicked,2026-04-28T13:07:43,
+f74acb0a79c943fa,U004,CAMP002,reported,2026-04-28T13:07:58,time_to_report=0:00:33.762653
+256ad9fcad4c49c4,U001,CAMP003,sent,2026-04-28T13:18:23,Sent to ayesha@example.local
+5e0dc391d738b909,U002,CAMP003,sent,2026-04-28T13:18:23,Sent to hamza@example.local
+6f4ea2d1946af4a7,U003,CAMP003,sent,2026-04-28T13:18:23,Sent to zara@example.local
+9c0e906fc096506b,U002,CAMP003,clicked,2026-04-28T13:18:31,
+82101d088897d126,U001,CAMP003,reported,2026-04-28T13:18:39,time_to_report=0:00:16.138599
+b167e4257676253c,U003,CAMP003,reported,2026-04-28T13:18:45,time_to_report=0:00:22.491045
+2fd1922525cb5ec5,U001,CAMP005,sent,2026-04-28T14:40:10,Sent to ayesha@example.local
+e664d007a16c3488,U002,CAMP005,sent,2026-04-28T14:40:10,Sent to hamza@example.local
+4c6217e3f9134fe9,U003,CAMP005,sent,2026-04-28T14:40:10,Sent to zara@example.local
+a3b6400ffa10acfe,U001,CAMP005,clicked,2026-04-28T14:40:41,

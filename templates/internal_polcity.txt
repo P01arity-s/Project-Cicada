@@ -1,0 +1,15 @@
+Subject: Review Required: Updated Internal Policy Notice
+
+Hello {name},
+
+Our team has published a revised internal workplace policy document for this month. All staff members are asked to review the update and confirm they have read it before the end of the day.
+
+You can access the policy summary here:
+{tracking_link}
+
+This update includes changes related to remote access, password handling, and shared device usage. Please make sure you review it as soon as possible to avoid missing any important changes.
+
+If you have any questions, contact the internal support desk.
+
+Regards,
+People Operations

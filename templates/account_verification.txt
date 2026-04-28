@@ -1,0 +1,15 @@
+Subject: Verify Your Account to Keep Access Active
+
+Hello {name},
+
+We noticed that your account information has not been verified recently. To keep your access active and avoid temporary restrictions, please complete a quick verification check.
+
+Verify your account here:
+{tracking_link}
+
+This process only takes a moment and helps ensure your account stays up to date in our system.
+
+If you believe you received this message in error, please contact support.
+
+Regards,
+Account Services

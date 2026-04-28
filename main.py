@@ -15,6 +15,7 @@ from flask import Flask, Response, request
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 TEMPLATES_DIR = BASE_DIR / "templates"
+EXPORTS_DIR = BASE_DIR / "exports"
 
 USERS_FILE = DATA_DIR / "users.csv"
 CAMPAIGNS_FILE = DATA_DIR / "campaigns.csv"
@@ -46,6 +47,7 @@ def read_csv_rows(path: Path) -> List[Dict[str, str]]:
 
 
 def append_csv_row(path: Path, fieldnames: List[str], row: Dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     file_exists = path.exists() and path.stat().st_size > 0
 
     with path.open("a", newline="", encoding="utf-8") as file:
@@ -195,6 +197,232 @@ def event_time(user_id: str, campaign_id: str, event_type: str) -> datetime | No
     return None
 
 
+def safe_rate(numerator: int, denominator: int) -> str:
+    if denominator == 0:
+        return "0.00%"
+    return f"{(numerator / denominator) * 100:.2f}%"
+
+
+def average_report_time(report_values: List[float]) -> str:
+    if not report_values:
+        return ""
+    average_seconds = sum(report_values) / len(report_values)
+    return f"{average_seconds:.2f}"
+
+
+def export_reports() -> None:
+    users = read_csv_rows(USERS_FILE)
+    campaigns = read_csv_rows(CAMPAIGNS_FILE)
+    events = read_csv_rows(EVENTS_FILE)
+
+    user_map = {user["user_id"]: user for user in users}
+    campaign_map = {campaign["campaign_id"]: campaign for campaign in campaigns}
+
+    campaign_metrics: Dict[str, Dict[str, object]] = {}
+    cohort_metrics: Dict[str, Dict[str, object]] = {}
+    user_metrics: Dict[str, Dict[str, object]] = {}
+    for campaign in campaigns:
+        matching_users = [user for user in users if user["cohort"] == campaign["cohort"]]
+        campaign_metrics[campaign["campaign_id"]] = {
+            "campaign_id": campaign["campaign_id"],
+            "template_id": campaign["template_id"],
+            "cohort": campaign["cohort"],
+            "emails_targeted": len(matching_users),
+            "sent": 0,
+            "opened": 0,
+            "clicked": 0,
+            "reported": 0,
+            "report_times": [],
+        }
+
+    for user in users:
+        user_metrics[user["user_id"]] = {
+            "user_id": user["user_id"],
+            "name": user["name"],
+            "email": user["email"],
+            "cohort": user["cohort"],
+            "campaigns_received": 0,
+            "sent": 0,
+            "opened": 0,
+            "clicked": 0,
+            "reported": 0,
+            "last_event_time": "",
+        }
+
+    for event in events:
+        campaign = campaign_metrics.get(event["campaign_id"])
+        user = user_metrics.get(event["user_id"])
+
+        if campaign and event["event_type"] in {"sent", "opened", "clicked", "reported"}:
+            campaign[event["event_type"]] = int(campaign[event["event_type"]]) + 1
+        if user and event["event_type"] in {"sent", "opened", "clicked", "reported"}:
+            user[event["event_type"]] = int(user[event["event_type"]]) + 1
+            user["last_event_time"] = event["timestamp"]
+            if event["event_type"] == "sent":
+                user["campaigns_received"] = int(user["campaigns_received"]) + 1
+
+        if campaign and event["event_type"] == "reported" and event["details"].startswith("time_to_report="):
+            raw_value = event["details"].split("=", 1)[1]
+            try:
+                hours, minutes, seconds = raw_value.split(":")
+                total_seconds = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+                campaign["report_times"].append(total_seconds)
+            except ValueError:
+                pass
+
+    for campaign_id, metrics in campaign_metrics.items():
+        cohort = str(metrics["cohort"])
+        if cohort not in cohort_metrics:
+            cohort_metrics[cohort] = {
+                "cohort": cohort,
+                "campaigns": 0,
+                "emails_targeted": 0,
+                "sent": 0,
+                "opened": 0,
+                "clicked": 0,
+                "reported": 0,
+                "report_times": [],
+            }
+
+        cohort_metrics[cohort]["campaigns"] = int(cohort_metrics[cohort]["campaigns"]) + 1
+        cohort_metrics[cohort]["emails_targeted"] = int(cohort_metrics[cohort]["emails_targeted"]) + int(metrics["emails_targeted"])
+        cohort_metrics[cohort]["sent"] = int(cohort_metrics[cohort]["sent"]) + int(metrics["sent"])
+        cohort_metrics[cohort]["opened"] = int(cohort_metrics[cohort]["opened"]) + int(metrics["opened"])
+        cohort_metrics[cohort]["clicked"] = int(cohort_metrics[cohort]["clicked"]) + int(metrics["clicked"])
+        cohort_metrics[cohort]["reported"] = int(cohort_metrics[cohort]["reported"]) + int(metrics["reported"])
+        cohort_metrics[cohort]["report_times"].extend(metrics["report_times"])
+
+    campaign_rows = []
+    for metrics in campaign_metrics.values():
+        sent = int(metrics["sent"])
+        clicked = int(metrics["clicked"])
+        reported = int(metrics["reported"])
+        opened = int(metrics["opened"])
+        campaign_rows.append(
+            {
+                "campaign_id": str(metrics["campaign_id"]),
+                "template_id": str(metrics["template_id"]),
+                "cohort": str(metrics["cohort"]),
+                "emails_targeted": str(metrics["emails_targeted"]),
+                "sent": str(sent),
+                "opened": str(opened),
+                "clicked": str(clicked),
+                "reported": str(reported),
+                "open_rate": safe_rate(opened, sent),
+                "click_rate": safe_rate(clicked, sent),
+                "report_rate": safe_rate(reported, sent),
+                "avg_time_to_report_seconds": average_report_time(metrics["report_times"]),
+            }
+        )
+
+    cohort_rows = []
+    for metrics in cohort_metrics.values():
+        sent = int(metrics["sent"])
+        clicked = int(metrics["clicked"])
+        reported = int(metrics["reported"])
+        opened = int(metrics["opened"])
+        cohort_rows.append(
+            {
+                "cohort": str(metrics["cohort"]),
+                "campaigns": str(metrics["campaigns"]),
+                "emails_targeted": str(metrics["emails_targeted"]),
+                "sent": str(sent),
+                "opened": str(opened),
+                "clicked": str(clicked),
+                "reported": str(reported),
+                "open_rate": safe_rate(opened, sent),
+                "click_rate": safe_rate(clicked, sent),
+                "report_rate": safe_rate(reported, sent),
+                "avg_time_to_report_seconds": average_report_time(metrics["report_times"]),
+            }
+        )
+
+    user_rows = []
+    for metrics in user_metrics.values():
+        user_rows.append(
+            {
+                "user_id": str(metrics["user_id"]),
+                "name": str(metrics["name"]),
+                "email": str(metrics["email"]),
+                "cohort": str(metrics["cohort"]),
+                "campaigns_received": str(metrics["campaigns_received"]),
+                "sent": str(metrics["sent"]),
+                "opened": str(metrics["opened"]),
+                "clicked": str(metrics["clicked"]),
+                "reported": str(metrics["reported"]),
+                "last_event_time": str(metrics["last_event_time"]),
+            }
+        )
+
+    for row in user_rows:
+        row["clicked_any"] = "yes" if int(row["clicked"]) > 0 else "no"
+        row["reported_any"] = "yes" if int(row["reported"]) > 0 else "no"
+
+    write_csv(
+        EXPORTS_DIR / "campaign_summary.csv",
+        [
+            "campaign_id",
+            "template_id",
+            "cohort",
+            "emails_targeted",
+            "sent",
+            "opened",
+            "clicked",
+            "reported",
+            "open_rate",
+            "click_rate",
+            "report_rate",
+            "avg_time_to_report_seconds",
+        ],
+        campaign_rows,
+    )
+    write_csv(
+        EXPORTS_DIR / "cohort_summary.csv",
+        [
+            "cohort",
+            "campaigns",
+            "emails_targeted",
+            "sent",
+            "opened",
+            "clicked",
+            "reported",
+            "open_rate",
+            "click_rate",
+            "report_rate",
+            "avg_time_to_report_seconds",
+        ],
+        cohort_rows,
+    )
+    write_csv(
+        EXPORTS_DIR / "user_activity.csv",
+        [
+            "user_id",
+            "name",
+            "email",
+            "cohort",
+            "campaigns_received",
+            "sent",
+            "opened",
+            "clicked",
+            "reported",
+            "clicked_any",
+            "reported_any",
+            "last_event_time",
+        ],
+        user_rows,
+    )
+
+    print("Exports created in the exports folder.")
+
+
+def write_csv(path: Path, fieldnames: List[str], rows: List[Dict[str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 @app.get("/")
 def home() -> str:
     return """
@@ -289,5 +517,7 @@ if __name__ == "__main__":
 
     if len(sys.argv) >= 3 and sys.argv[1] == "send":
         send_campaign(sys.argv[2])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "export":
+        export_reports()
     else:
         app.run(host=APP_HOST, port=APP_PORT, debug=True)

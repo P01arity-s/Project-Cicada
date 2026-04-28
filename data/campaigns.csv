@@ -1,0 +1,6 @@
+campaign_id,template_id,send_date,cohort
+CAMP001,password_reset_alert,2026-04-28,students
+CAMP002,shared_document,2026-04-29,new_hires
+CAMP003,account_verification,2026-04-30,students
+CAMP004,delivery_failed,2026-05-01,new_hires
+CAMP005,internal_policy,2026-05-02,students
