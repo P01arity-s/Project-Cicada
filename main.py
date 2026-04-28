@@ -469,7 +469,7 @@ def home() -> str:
     <html lang="en">
       <head>
         <meta charset="UTF-8">
-        <title>Phishing Awareness Simulation Tool</title>
+        <title>Phishing Awareness Simulation Tool!</title>
       </head>
       <body style="font-family: Arial, sans-serif; max-width: 760px; margin: 40px auto; line-height: 1.6; color: #1f2937;">
         <h1>Phishing Awareness Simulation Tool by Rafay</h1>
